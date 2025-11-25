@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>NugasPWT — Rekomendasi Tempat Nugas (OSM) — Purwokerto</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <style>
+    :root{
+      --primary:#FF6B6B;
+      --secondary:#FFD66B;
+      --accent:#6BCBFF;
+      --bg: linear-gradient(180deg,#FFFDF8 0%, #F6FBFF 100%);
+      --card:#ffffff;
+      --muted:#6b7280;
+      --radius:12px;
+      font-family: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+    html,body,#app{height:100%;margin:0;background:var(--bg);color:#0b1220}
+    header{padding:14px 18px; display:flex;align-items:center;gap:12px;box-shadow:0 6px 18px rgba(11,18,32,0.03);background:linear-gradient(90deg,#fff 0%, #f8fafb 100%)}
+    h1{margin:0;font-size:18px}
+    .brand-badge{width:48px;height:48px;border-radius:12px;background:linear-gradient(135deg,var(--primary),var(--accent));display:flex;align-items:center;justify-content:center;color:white;font-weight:700;box-shadow:0 8px 30px rgba(107,203,255,0.12)}
+    .container{display:grid;grid-template-columns:380px 1fr;gap:16px;padding:16px 20px 24px}
+    .panel{background:var(--card);border-radius:var(--radius);padding:14px;box-shadow:0 12px 30px rgba(11,18,32,0.04)}
+    #left{height:calc(100vh - 140px);overflow:auto}
+    #map{height:calc(100vh - 140px);border-radius:var(--radius);box-shadow:0 12px 30px rgba(11,18,32,0.06)}
+    select,input{width:100%;padding:10px;border-radius:10px;border:1px solid #eee;font-size:14px}
+    .chip{display:inline-block;padding:8px 10px;border-radius:999px;background:var(--secondary);margin:6px 8px 6px 0;cursor:pointer;font-weight:600;color:#003249}
+    .chip.active{box-shadow:0 6px 18px rgba(107,203,255,0.08);transform:translateY(-2px)}
+    .place{display:flex;gap:12px;align-items:center;padding:10px;border-radius:12px;border:1px solid #f3f4f6;margin-bottom:10px;background:linear-gradient(180deg,#fff 0%, #fbfdff 100%)}
+    .thumb{width:72px;height:72px;border-radius:10px;object-fit:cover;flex-shrink:0}
+    .muted{color:var(--muted);font-size:13px}
+    .btn{display:inline-flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;background:var(--primary);color:white;border:none;cursor:pointer;font-weight:700}
+    .rating{background:linear-gradient(90deg,#fff8f0,#fff9fb);padding:6px 8px;border-radius:8px;font-weight:700;color:#0b1220}
+    .distance{font-weight:700;color:#0b1220}
+    .small{font-size:13px;color:var(--muted)}
+    footer{padding:12px 20px;color:var(--muted);font-size:13px;text-align:center}
+    @media(max-width:900px){.container{grid-template-columns:1fr;}.panel{height:auto}#left{order:2}#map{order:1;height:50vh}}
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header>
+      <div class="brand-badge">NP</div>
+      <div style="flex:1">
+        <h1>NugasPWT — Rekomendasi Tempat Nugas (Gratis)</h1>
+        <div class="muted">Versi OpenStreetMap — Pilih kampus, lihat jarak & rute</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <div class="small muted">Colorful • 20 tempat</div>
+      </div>
+    </header>
+
+    <div class="container">
+      <div id="left" class="panel">
+        <label style="display:block;margin-bottom:8px"><strong>Pilih Kampus</strong>
+          <select id="campusSelect"></select>
+        </label>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div class="muted">Filter cepat</div>
+          <div class="small muted">Tap tempat untuk detail</div>
+        </div>
+
+        <div style="margin-bottom:8px">
+          <span class="chip active" data-filter="all">Semua</span>
+          <span class="chip" data-filter="cafe">Cafe</span>
+          <span class="chip" data-filter="cowork">Coworking</span>
+          <span class="chip" data-filter="perpus">Perpustakaan</span>
+          <span class="chip" data-filter="cozy">Cozy</span>
+        </div>
+
+        <input id="search" placeholder="Cari nama tempat..." style="margin-bottom:12px"/>
+
+        <div id="placesList"></div>
+
+      </div>
+
+      <div id="map" class="panel"></div>
+    </div>
+
+    <footer>Powered by OpenStreetMap • NugasPWT — Purwokerto</footer>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // ---------- Data: Kampus (Purwokerto) ----------
+    const campuses = [
+      {id:'unsoed', name:'Universitas Jenderal Soedirman (UNSOED)', lat:-7.4392, lon:109.2391},
+      {id:'ump', name:'Universitas Muhammadiyah Purwokerto (UMP)', lat:-7.4308, lon:109.2432},
+      {id:'unwiku', name:'Universitas Wijaya Kusuma Purwokerto (UNWIKU)', lat:-7.4297, lon:109.2360},
+      {id:'amikom', name:'Universitas Amikom Purwokerto', lat:-7.4403, lon:109.2521},
+      {id:'unu', name:'Universitas Nahdlatul Ulama (UNU) Purwokerto', lat:-7.4179, lon:109.2384},
+      {id:'uin', name:'UIN Prof. K.H. Saifuddin Zuhri (UIN Saizu)', lat:-7.4362, lon:109.2479},
+      {id:'telkom', name:'Telkom University (kampus satelit) Purwokerto', lat:-7.4168, lon:109.2340},
+      {id:'phb', name:'Politeknik Harapan Bersama (PHB)', lat:-7.4145, lon:109.2412},
+      {id:'stikom', name:'STIKOM Yos Sudarso Purwokerto', lat:-7.4210, lon:109.2372},
+      {id:'stie', name:'STIE Satria Purwokerto', lat:-7.4305, lon:109.2283}
+    ];
+
+    // ---------- Data: ~20 Tempat Rekomendasi (kafe, coworking, perpus) ----------
+    const places = [
+      {id:1,name:'Kopi Kece',cat:'cafe',lat:-7.4280,lon:109.2350,price:'Rp',open:true,rating:4.6,photo:'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=400&q=60'},
+      {id:2,name:'Ngopi Bentar',cat:'cafe',lat:-7.4312,lon:109.2380,price:'Rp',open:true,rating:4.3,photo:'https://images.unsplash.com/photo-1518779578993-ec3579fee39f?auto=format&fit=crop&w=400&q=60'},
+      {id:3,name:'Coffee Toffee',cat:'cafe',lat:-7.4328,lon:109.2402,price:'Rp',open:true,rating:4.5,photo:'https://images.unsplash.com/photo-1511920170033-f8396924c348?auto=format&fit=crop&w=400&q=60'},
+      {id:4,name:'Espresso Kita',cat:'cafe',lat:-7.4265,lon:109.2435,price:'Rp',open:true,rating:4.0,photo:'https://images.unsplash.com/photo-1504639725590-34d0984388bd?auto=format&fit=crop&w=400&q=60'},
+      {id:5,name:'Bumi Coffee & Space',cat:'cowork',lat:-7.4250,lon:109.2310,price:'Rp',open:true,rating:4.7,photo:'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=400&q=60'},
+      {id:6,name:'Ruang Ide Cowork',cat:'cowork',lat:-7.4246,lon:109.2298,price:'Rp',open:true,rating:4.4,photo:'https://images.unsplash.com/photo-1498079022511-d15614cb1c02?auto=format&fit=crop&w=400&q=60'},
+      {id:7,name:'Hetero Space',cat:'cowork',lat:-7.4228,lon:109.2356,price:'Rp',open:true,rating:4.2,photo:'https://images.unsplash.com/photo-1522199710521-72d69614c702?auto=format&fit=crop&w=400&q=60'},
+      {id:8,name:'Perpustakaan Daerah Banyumas',cat:'perpus',lat:-7.4300,lon:109.2378,price:'Free',open:true,rating:4.1,photo:'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?auto=format&fit=crop&w=400&q=60'},
+      {id:9,name:'Praketa Kopi',cat:'cafe',lat:-7.4275,lon:109.2410,price:'Rp',open:false,rating:3.9,photo:'https://images.unsplash.com/photo-1504754524776-8f4f37790ca0?auto=format&fit=crop&w=400&q=60'},
+      {id:10,name:'Arasta Alpha Cafe',cat:'cafe',lat:-7.4330,lon:109.2390,price:'Rp',open:true,rating:4.0,photo:'https://images.unsplash.com/photo-1501426026826-31c667bdf23d?auto=format&fit=crop&w=400&q=60'},
+      {id:11,name:'Kopi Teman',cat:'cafe',lat:-7.4350,lon:109.2450,price:'Rp',open:true,rating:4.2,photo:'https://images.unsplash.com/photo-1498804103079-a6351b050096?auto=format&fit=crop&w=400&q=60'},
+      {id:12,name:'Study Corner',cat:'cowork',lat:-7.4190,lon:109.2365,price:'Rp',open:true,rating:4.5,photo:'https://images.unsplash.com/photo-1515165562835-c5c0b1a3c0f7?auto=format&fit=crop&w=400&q=60'},
+      {id:13,name:'Warunk Upnormal',cat:'cafe',lat:-7.4287,lon:109.2440,price:'Rp',open:true,rating:4.0,photo:'https://images.unsplash.com/photo-1524635962361-5a331a0d9d5b?auto=format&fit=crop&w=400&q=60'},
+      {id:14,name:'Baker & Brew',cat:'cafe',lat:-7.4218,lon:109.2330,price:'Rp',open:true,rating:4.6,photo:'https://images.unsplash.com/photo-1526318472351-c75fcf070b8e?auto=format&fit=crop&w=400&q=60'},
+      {id:15,name:'Kedai Pelajar',cat:'cafe',lat:-7.4290,lon:109.2280,price:'Rp',open:true,rating:3.8,photo:'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=400&q=60'},
+      {id:16,name:'Zona Nugas',cat:'cowork',lat:-7.4380,lon:109.2395,price:'Rp',open:true,rating:4.3,photo:'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=400&q=60'},
+      {id:17,name:'StudyHub Purwokerto',cat:'cowork',lat:-7.4260,lon:109.2460,price:'Rp',open:true,rating:4.4,photo:'https://images.unsplash.com/photo-1521791136064-7986c2920216?auto=format&fit=crop&w=400&q=60'},
+      {id:18,name:'Coffee Lab',cat:'cafe',lat:-7.4175,lon:109.2380,price:'Rp',open:true,rating:4.1,photo:'https://images.unsplash.com/photo-1418224890843-9d3b6e3b9d50?auto=format&fit=crop&w=400&q=60'},
+      {id:19,name:'Teras Kampus',cat:'cozy',lat:-7.4320,lon:109.2335,price:'Rp',open:true,rating:4.0,photo:'https://images.unsplash.com/photo-1505765054776-5d0b9236c6ae?auto=format&fit=crop&w=400&q=60'},
+      {id:20,name:'Cafe Sentral',cat:'cafe',lat:-7.4235,lon:109.2425,price:'Rp',open:true,rating:4.2,photo:'https://images.unsplash.com/photo-1506084868230-bb9d95c24759?auto=format&fit=crop&w=400&q=60'}
+    ];
+
+    // ---------- Utilities ----------
+    function toRad(deg){return deg * Math.PI / 180}
+    function haversine(lat1, lon1, lat2, lon2){
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2) * Math.sin(dLon/2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+      return Math.round(R * c);
+    }
+
+    // ---------- Map Setup ----------
+    const map = L.map('map', {zoomControl:true}).setView([-7.427,109.239], 14);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+
+    const markers = L.layerGroup().addTo(map);
+    let currentRoute = null;
+    const campusMarkers = {};
+
+    // populate campus select
+    const campusSelect = document.getElementById('campusSelect');
+    campuses.forEach(c=>{
+      const opt = document.createElement('option'); opt.value=c.id; opt.textContent=c.name; campusSelect.appendChild(opt);
+      // add small campus marker
+      const m = L.circleMarker([c.lat,c.lon], {radius:8, color:'#003249', fillColor:'#6BCBFF', fillOpacity:1, weight:2}).addTo(map).bindPopup(`<strong>${c.name}</strong>`);
+      campusMarkers[c.id] = m;
+    });
+
+    let currentCampus = campuses[0];
+    campusSelect.addEventListener('change', ()=>{
+      currentCampus = campuses.find(x=>x.id===campusSelect.value);
+      map.setView([currentCampus.lat,currentCampus.lon],14);
+      renderPlaces();
+    });
+
+    // render places list and markers
+    function renderPlaces(filter='all', search=''){
+      markers.clearLayers();
+      const list = document.getElementById('placesList'); list.innerHTML='';
+
+      const enriched = places.map(p=>({...p, dist: haversine(currentCampus.lat,currentCampus.lon,p.lat,p.lon)}));
+      let filtered = enriched.filter(p=> (filter==='all' || p.cat===filter) );
+      if(search) filtered = filtered.filter(p=>p.name.toLowerCase().includes(search.toLowerCase()));
+      filtered.sort((a,b)=>a.dist - b.dist);
+
+      filtered.forEach(p=>{
+        const color = p.cat==='cafe'? '#FF6B6B' : p.cat==='cowork' ? '#6BCBFF' : '#FFD66B';
+        const marker = L.marker([p.lat,p.lon], {title:p.name}).addTo(markers);
+        marker.bindPopup(`<div style='min-width:200px'><strong>${p.name}</strong><div class='small muted'>${p.cat} • ${p.price}</div><div style='margin-top:6px'><span class='rating'>⭐ ${p.rating}</span> <span style='margin-left:8px' class='distance'>${p.dist} m</span></div><div style='margin-top:8px'><button class='btn' onclick='showRoute(${p.lat},${p.lon}, "${p.name.replace(/'/g,"\'")}")'>Tampilkan Rute</button> <a class="small" target="_blank" href="https://www.google.com/maps/dir/?api=1&origin=${currentCampus.lat},${currentCampus.lon}&destination=${p.lat},${p.lon}">Buka di Google Maps</a></div></div>`);
+        
+        const div = document.createElement('div'); div.className='place';
+        div.innerHTML = `
+          <img class="thumb" src="${p.photo}" alt="${p.name}" onerror="this.style.display='none'"/>
+          <div style="flex:1">
+            <div style="display:flex;justify-content:space-between;align-items:center"><strong>${p.name}</strong><div class="rating">⭐ ${p.rating}</div></div>
+            <div class="muted" style="margin-top:6px">${p.cat} • ${p.price}</div>
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
+              <div class="small muted">${p.dist} m dari kampus</div>
+              <div>
+                <button class="btn" onclick='focusPlace(${p.lat},${p.lon})'>Lihat</button>
+                <button class="btn" style="background:#6BCBFF;color:#003249;margin-left:8px" onclick='showRoute(${p.lat},${p.lon}, "${p.name.replace(/'/g,"\'")}")'>Rute</button>
+              </div>
+            </div>
+          </div>
+        `;
+        list.appendChild(div);
+      });
+
+      if(filtered.length===0) list.innerHTML = '<div class="muted">Tidak ada tempat sesuai filter.</div>';
+    }
+
+    // focus map to place
+    function focusPlace(lat,lon){
+      map.setView([lat,lon],16);
+    }
+
+    // draw straight-line route (polyline) and fit bounds
+    function showRoute(lat,lon,name){
+      if(currentRoute) map.removeLayer(currentRoute);
+      const latlngs = [[currentCampus.lat, currentCampus.lon], [lat, lon]];
+      currentRoute = L.polyline(latlngs, {color:'#FF6B6B', weight:4, opacity:0.9, dashArray:'8 6'}).addTo(map);
+      // add small markers if not present
+      L.circleMarker([currentCampus.lat,currentCampus.lon], {radius:6, color:'#003249', fillColor:'#6BCBFF', fillOpacity:1}).addTo(map);
+      L.circleMarker([lat,lon], {radius:6, color:'#003249', fillColor:'#FF6B6B', fillOpacity:1}).addTo(map);
+      map.fitBounds(currentRoute.getBounds(), {padding:[60,60]});
+      // show popup with info
+      setTimeout(()=>{
+        L.popup({maxWidth:300})
+          .setLatLng([lat,lon])
+          .setContent(`<strong>Rute ke ${name}</strong><br/><a target="_blank" href="https://www.google.com/maps/dir/?api=1&origin=${currentCampus.lat},${currentCampus.lon}&destination=${lat},${lon}">Buka rute di Google Maps</a>`)
+          .openOn(map);
+      },400);
+    }
+
+    // chip interactions & search
+    document.querySelectorAll('.chip').forEach(ch=>{
+      ch.addEventListener('click', ()=>{
+        document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));
+        ch.classList.add('active');
+        const f = ch.getAttribute('data-filter');
+        renderPlaces(f, document.getElementById('search').value);
+      });
+    });
+
+    document.getElementById('search').addEventListener('input', e=>{
+      const active = document.querySelector('.chip.active').getAttribute('data-filter') || 'all';
+      renderPlaces(active, e.target.value);
+    });
+
+    // initial render
+    renderPlaces();
+
+    // expose functions to global (so buttons work inside popup)
+    window.showRoute = showRoute;
+    window.focusPlace = focusPlace;
+
+  </script>
+</body>
+</html>
